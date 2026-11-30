@@ -149,6 +149,11 @@ func main() {
 	storage := make(chan hardwareSample, 1)
 	scan := func() { storage <- hardwareSample{collector.ReadStorage(), collector.Temperature()} }
 	go scan()
+	bmcResults := make(chan *telemetry.BMCReport, 1)
+	var bmc *telemetry.BMCReport
+	bmcPolling := true
+	bmcScan := func() { bmcResults <- collector.ReadBMC() }
+	go bmcScan()
 	for {
 		if *once {
 			// For a manual one-shot probe, try to include host metrics but do
@@ -173,6 +178,17 @@ func main() {
 				pollingStorage = true
 				go scan()
 			}
+		}
+		select {
+		case bmc = <-bmcResults:
+			bmcPolling = false
+		default:
+			if *once { bmc = <-bmcResults; bmcPolling = false }
+		}
+		r.BMC = bmc
+		if !*once && !bmcPolling && (bmc == nil || time.Since(bmc.CollectedAt) >= 2*time.Minute) {
+			bmcPolling = true
+			go bmcScan()
 		}
 		r.ID = id
 		r.Hostname = hostname
@@ -252,6 +268,8 @@ func send(client *http.Client, base, token string, r telemetry.Report) error {
 		message := strings.TrimSpace(string(msg))
 		// Older Storavix servers reject unknown JSON fields before ingesting.
 		if ans.StatusCode == http.StatusBadRequest && message == `{"error":"invalid report"}` {
+			// Compatibility with servers older than 0.2.27.
+			if r.BMC != nil { r.BMC = nil; continue }
 			// Compatibility with servers older than 0.2.26.
 			if r.Storage != nil {
 				changed := false

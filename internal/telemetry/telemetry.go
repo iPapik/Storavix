@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-const AgentVersion = "0.2.26"
+const AgentVersion = "0.2.27"
 const MaxReports = 500
 const MaxReportBytes = 1024 * 1024
 
@@ -36,6 +36,7 @@ type Report struct {
 	Volumes            []Volume  `json:"volumes,omitempty"`
 	Arrays             []Array   `json:"arrays,omitempty"`
 	Storage            *Storage  `json:"storage,omitempty"`
+	BMC                *BMCReport `json:"bmc,omitempty"`
 	ReceivedAt         time.Time `json:"receivedAt"` // overwritten by server
 }
 
@@ -125,6 +126,7 @@ const (
 var validID = regexp.MustCompile(`^[a-f0-9]{32}$`)
 
 func (r Report) Validate() error {
+	if r.BMC != nil { if err := r.BMC.Validate(); err != nil { return err } }
 	if !validID.MatchString(r.ID) || len(r.Hostname) < 1 || len(r.Hostname) > 128 || strings.ContainsAny(r.Hostname, "\r\n<>\x00") || len(r.OS) > 48 || !shortText(r.OSName,r.CPUModel) || len(r.Version) > 32 {
 		return errors.New("invalid agent identity")
 	}

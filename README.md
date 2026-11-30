@@ -1,6 +1,6 @@
 # Storavix
 
-**Storavix** — платформа мониторинга Windows, Linux, RAID и сетевой инфраструктуры. Версия **v0.2.26** собирает метрики серверов, ёмкость файловых систем, события SNMP и состояние RAID через Linux MD, Windows Storage Spaces, StorCLI/PercCLI и HPE SSA CLI.
+**Storavix** — платформа мониторинга Windows, Linux, RAID и сетевой инфраструктуры. Версия **v0.2.27** собирает метрики серверов, ёмкость файловых систем, события SNMP и состояние RAID через Linux MD, Windows Storage Spaces, StorCLI/PercCLI и HPE SSA CLI.
 
 ![Storavix logo](internal/web/static/storavix-logo.webp)
 
@@ -136,3 +136,7 @@ Autonomous installers are distributed as GitHub Release assets. The agent is not
 ### Очистка удалённых серверов
 
 В панели **Все системы → открыть карточку → Удалить устройство**. Только администратор, с подтверждением. Запись удаляется из локального хранилища, а прежний ID блокируется от повторного автодобавления. Восстановление подключения описано в [руководстве по агентам](docs/AGENT-RU.md).
+
+## BMC / IPMI
+
+Аппаратные датчики доступны в карточке сервера при наличии локального IPMI: [инструкция](docs/BMC-RU.md).

@@ -500,8 +500,8 @@ function stateFor(report) {
   const health = mostSevereStorageStatus('active', [
     ...(report.arrays || []), ...(storage?.drives || []), ...(storage?.controllers || [])
   ]);
-  if (health === 'inactive') return 'critical';
-  if (storageIssueRank(health) || storage?.sources?.some(source => ['error', 'partial'].includes(source.status))) return 'warn';
+  if (health === 'inactive' || bmcHealth(report) === 'critical') return 'critical';
+  if (storageIssueRank(health) || storage?.sources?.some(source => ['error', 'partial'].includes(source.status)) || bmcHealth(report) === 'warning') return 'warn';
   return 'online';
 }
 
@@ -571,6 +571,43 @@ async function loadServer(id, first = false) {
   }
 }
 
+function bmcFresh(report) {
+  const age = Date.now() - Date.parse(report.bmc?.collectedAt);
+  return Number.isFinite(age) && age >= -60000 && age <= 5*60000 && Date.now()-Date.parse(report.receivedAt) <= 120000;
+}
+function bmcHealth(report) {
+  if (!bmcFresh(report)) return 'unknown';
+  const sensors = report.bmc?.sensors || [];
+  if (sensors.some(s => s.health === 'critical')) return 'critical';
+  if (sensors.some(s => s.health === 'warning')) return 'warning';
+  return sensors.length && sensors.every(s => s.health === 'ok') ? 'ok' : 'unknown';
+}
+function bmcSection(report) {
+  if (!report.bmc) return null;
+  const b = report.bmc;
+  const section = makeSection('Аппаратное состояние · BMC / IPMI');
+  const fresh = bmcFresh(report);
+  const statuses = {ok:['В норме','green'],warning:['Внимание','storage-warning'],critical:['Критическое','storage-failed'],unknown:['Неизвестно','grey']};
+  const source = {'wmi-ipmi':'Microsoft IPMI / WMI','ipmitool':'IPMI / ipmitool'}[b.source] || b.source;
+  detailRow(section,'Источник',source);
+  detailRow(section,'Последний опрос',new Date(b.collectedAt).toLocaleString('ru-RU'));
+  const summary = {ok:'Данные получены',partial:'Частичные данные',unavailable:'BMC недоступен',error:'Ошибка опроса'}[b.status] || 'Неизвестно';
+  if (!fresh || b.status !== 'ok') section.append(makeText('p',!fresh ? 'Данные BMC устарели' : summary,'muted'));
+  if (b.detail) section.append(makeText('p',b.detail,'muted'));
+  if (!b.sensors?.length) return section;
+  const groups = {temperature:'Температуры',fan:'Вентиляторы',voltage:'Напряжения',current:'Ток',power:'Питание и мощность',memory:'Оперативная память',processor:'Процессоры',chassis:'Корпус',other:'Другие датчики'};
+  for (const [kind,label] of Object.entries(groups)) {
+    const sensors = b.sensors.filter(s => s.kind === kind);
+    if (!sensors.length) continue;
+    section.append(makeText('h4',label));
+    section.append(dataTable(['Датчик','Значение','Состояние','Данные BMC'],sensors.map(s => {
+      const [caption,color] = fresh ? (statuses[s.health] || statuses.unknown) : ['Устарело','grey'];
+      const value = Number.isFinite(s.value) ? s.value.toLocaleString('ru-RU',{maximumFractionDigits:4}) + (s.unit ? ' '+s.unit : '') : '—';
+      return [s.name,value,makeText('span',caption,'tag '+color),s.detail || '—'];
+    })));
+  }
+  return section;
+}
 function fmtTemperature(value) {
   return value.toLocaleString('ru-RU', {maximumFractionDigits: 1}) + ' °C';
 }
@@ -650,7 +687,8 @@ function renderServer(r) {
     }
   });
   if (isAdmin()) actions.append(remove);
-  d.replaceChildren(metrics, diagnostics, files, storage, actions);
+  const bmc = bmcSection(r);
+  d.replaceChildren(metrics, ...(bmc ? [bmc] : []), diagnostics, files, storage, actions);
 }
 
 function makeSection(title) {
